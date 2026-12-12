@@ -9,7 +9,7 @@ Scan receipts into tables you can paste anywhere. It's a web app you install to 
 3. In the repo, open **Settings → Pages**. Under **Build and deployment**, set Source to **Deploy from a branch**, pick `main` and `/ (root)`, then click Save.
 4. After a minute the app is live at `https://<your-username>.github.io/rowkeep/`.
 
-When you change a file, also bump `VERSION` in `sw.js` (`rowkeep-v1` → `rowkeep-v2`) so installed copies pick up the update. On a phone, the new version loads the second time the app is opened.
+Push a change to `main` and it goes live in a minute or two. The app always fetches its own files fresh when online, so the next time someone opens it they get the new version; offline it uses the last copy it saw. You no longer need to bump `VERSION` in `sw.js`.
 
 ## Install on a phone (send this to friends)
 

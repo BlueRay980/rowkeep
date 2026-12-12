@@ -1,5 +1,6 @@
 /* Rowkeep service worker: keeps the app working offline.
-   Bump VERSION whenever you change a file so phones pick up the update. */
+   App files load network-first (revalidating past the HTTP cache), so a push
+   to GitHub reaches phones on the next online open. VERSION only names the cache. */
 const VERSION = 'rowkeep-v1';
 const SHELL = [
   './', 'index.html', 'parse.js', 'manifest.webmanifest',
@@ -26,7 +27,7 @@ self.addEventListener('fetch', (e) => {
   // App files: try the network first so updates show up, fall back to the cache offline.
   if (url.origin === self.location.origin) {
     e.respondWith(
-      fetch(req).then((res) => {
+      fetch(req, { cache: 'no-cache' }).then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
         return res;
       }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('index.html')))
