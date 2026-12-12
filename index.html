@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rowkeep</title>
+<meta name="theme-color" content="#1E5B4A">
+<meta name="description" content="Scan receipts into tables you can paste anywhere. Everything stays on your phone.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rowkeep">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --brand: #1E5B4A; --accent: #3DDC97; --ink: #10231C; --muted: #3E5149;
+    --line: #C9DDD5; --bg: #F4F8F6; --card: #FFFFFF; --danger: #B3261E;
+    --sat: env(safe-area-inset-top); --sab: env(safe-area-inset-bottom);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink); background: var(--bg); display: flex; flex-direction: column;
+    overscroll-behavior-y: none;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  header {
+    background: var(--brand); color: #fff; padding: calc(var(--sat) + 10px) 14px 10px;
+    display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+  }
+  header svg { width: 34px; height: 34px; flex-shrink: 0; }
+  .brand { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 20px; letter-spacing: -0.02em; }
+  .table-pick { flex: 1; min-width: 0; display: flex; justify-content: flex-end; }
+  .table-pick select {
+    max-width: 100%; background: rgba(255,255,255,0.14); color: #fff; border: 0;
+    border-radius: 10px; padding: 8px 30px 8px 12px; font-weight: 600; appearance: none; -webkit-appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, #fff 50%), linear-gradient(135deg, #fff 50%, transparent 50%);
+    background-position: right 15px center, right 10px center; background-size: 5px 5px; background-repeat: no-repeat;
+    text-overflow: ellipsis;
+  }
+  .table-pick select option { color: var(--ink); }
+  .icon-btn {
+    width: 40px; height: 40px; border-radius: 10px; border: 0; background: rgba(255,255,255,0.14);
+    color: #fff; display: grid; place-items: center; flex-shrink: 0;
+  }
+  .icon-btn svg { width: 22px; height: 22px; }
+
+  main { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 12px 0 calc(var(--sab) + 96px); }
+  .summary { padding: 0 16px 10px; color: var(--muted); font-size: 14px; display: flex; justify-content: space-between; gap: 8px; }
+  .summary b { color: var(--ink); }
+  .grid-wrap { overflow-x: auto; margin: 0 12px; background: var(--card); border-radius: 14px; box-shadow: 0 1px 0 var(--line), 0 0 0 1px var(--line); }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { padding: 11px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid #E4EEEA; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; background: #F9FCFB; position: sticky; top: 0; }
+  td.money, th.money { text-align: right; font-variant-numeric: tabular-nums; }
+  td.sel, th.sel { width: 44px; padding-right: 0; }
+  tbody tr { cursor: pointer; }
+  tbody tr:active { background: #EEF6F2; }
+  tbody tr.picked { background: #E6F8EF; }
+  tfoot td { font-weight: 700; border-bottom: 0; background: #F9FCFB; }
+  td.empty-cell { color: #9DB2A9; }
+  input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--brand); vertical-align: middle; }
+
+  .empty { text-align: center; padding: 48px 28px; color: var(--muted); }
+  .empty svg { width: 72px; height: 72px; margin-bottom: 12px; }
+  .empty h2 { font-family: "Space Grotesk", sans-serif; color: var(--ink); margin: 0 0 6px; font-size: 22px; }
+
+  .bar {
+    position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(var(--sab) + 10px);
+    background: rgba(244,248,246,0.94); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--line); display: flex; gap: 8px;
+  }
+  .btn {
+    border: 0; border-radius: 12px; padding: 13px 14px; font-weight: 650; display: inline-flex;
+    align-items: center; justify-content: center; gap: 7px; min-height: 48px;
+  }
+  .btn svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .btn.primary { background: var(--brand); color: #fff; flex: 1.4; }
+  .btn.soft { background: #E2EFEA; color: var(--brand); flex: 1; }
+  .btn.ghost { background: transparent; color: var(--brand); }
+  .btn.danger { background: #FBE9E7; color: var(--danger); }
+  .btn:disabled { opacity: 0.5; }
+  .btn:active { transform: scale(0.98); }
+
+  dialog {
+    border: 0; padding: 0; width: 100%; max-width: 560px; max-height: 92vh; max-height: 92dvh;
+    margin: auto auto 0; border-radius: 20px 20px 0 0; background: var(--bg); color: var(--ink);
+  }
+  @media (min-width: 600px) { dialog { margin: auto; border-radius: 20px; } }
+  dialog::backdrop { background: rgba(16,35,28,0.45); }
+  .sheet { display: flex; flex-direction: column; max-height: inherit; }
+  .sheet-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+  .sheet-head h3 { flex: 1; margin: 0; font-family: "Space Grotesk", sans-serif; font-size: 19px; }
+  .sheet-body { overflow: auto; padding: 14px 16px; flex: 1; }
+  .sheet-foot { display: flex; gap: 8px; padding: 10px 16px calc(var(--sab) + 12px); border-top: 1px solid var(--line); }
+  .sheet-foot .btn { flex: 1; }
+  .close-x { border: 0; background: #E2EFEA; color: var(--brand); width: 34px; height: 34px; border-radius: 50%; font-size: 20px; line-height: 1; }
+
+  label.field { display: block; margin-bottom: 12px; }
+  label.field span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  .input, label.field input, label.field select {
+    width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: #fff;
+    font-size: 16px; min-height: 46px;
+  }
+  .input:focus, label.field input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--brand); }
+  label.field.filled input { background: #EFFBF5; border-color: var(--accent); }
+
+  .scan-preview { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; background: #fff; border-radius: 12px; padding: 10px; border: 1px solid var(--line); }
+  .scan-preview img { width: 64px; height: 84px; object-fit: cover; border-radius: 8px; background: #E4EEEA; }
+  .scan-status { flex: 1; font-size: 14px; color: var(--muted); }
+  .scan-status b { color: var(--ink); display: block; font-size: 15px; }
+  .progress { height: 6px; background: #E4EEEA; border-radius: 3px; margin-top: 8px; overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.25s; }
+  details.raw { margin-top: 6px; font-size: 14px; }
+  details.raw summary { color: var(--brand); font-weight: 600; cursor: pointer; padding: 6px 0; }
+  details.raw pre { white-space: pre-wrap; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 13px; max-height: 220px; overflow: auto; user-select: text; -webkit-user-select: text; }
+
+  .section-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 700; margin: 18px 0 8px; }
+  .col-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 8px; }
+  .col-row { display: flex; gap: 6px; }
+  .col-row + .col-row { margin-top: 6px; }
+  .col-row .input { min-height: 42px; padding: 9px 10px; }
+  .col-row select.input { flex: 1; min-width: 0; }
+  .mini { border: 1px solid var(--line); background: #fff; border-radius: 10px; width: 42px; min-width: 42px; height: 42px; display: grid; place-items: center; color: var(--muted); }
+  .mini.del { color: var(--danger); }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+  .switch-row small { display: block; color: var(--muted); }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .stack .btn { width: 100%; }
+  .note { font-size: 13px; color: var(--muted); margin: 8px 2px 0; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: calc(var(--sab) + 86px); transform: translate(-50%, 20px);
+    background: var(--ink); color: #fff; padding: 11px 16px; border-radius: 12px; font-size: 15px;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; max-width: 90vw; text-align: center; z-index: 50;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect width="100" height="100" rx="22" fill="rgba(255,255,255,0.14)"/>
+    <path d="M28 17 H72 V79 L66.5 85 L61 79 L55.5 85 L50 79 L44.5 85 L39 79 L33.5 85 L28 79 Z" fill="#fff"/>
+    <rect x="34" y="29" width="22" height="5" rx="2.5" fill="#3DDC97"/><rect x="60" y="29" width="6" height="5" rx="2.5" fill="#3DDC97"/>
+    <rect x="34" y="41" width="22" height="5" rx="2.5" fill="#C9DDD5"/><rect x="60" y="41" width="6" height="5" rx="2.5" fill="#1E5B4A"/>
+    <rect x="34" y="53" width="22" height="5" rx="2.5" fill="#C9DDD5"/><rect x="60" y="53" width="6" height="5" rx="2.5" fill="#1E5B4A"/>
+  </svg>
+  <div class="brand">Rowkeep</div>
+  <div class="table-pick"><select id="tablePick" aria-label="Table"></select></div>
+  <button class="icon-btn" id="settingsBtn" aria-label="Table settings">
+    <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+  </button>
+</header>
+
+<main id="main">
+  <div class="summary" id="summary"></div>
+  <div class="grid-wrap" id="gridWrap">
+    <table id="grid"><thead></thead><tbody></tbody><tfoot></tfoot></table>
+  </div>
+  <div class="empty hidden" id="empty">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" rx="22" fill="#1E5B4A"/>
+      <path d="M28 17 H72 V79 L66.5 85 L61 79 L55.5 85 L50 79 L44.5 85 L39 79 L33.5 85 L28 79 Z" fill="#fff"/>
+      <rect x="34" y="29" width="32" height="6" rx="3" fill="#3DDC97"/><rect x="34" y="43" width="32" height="6" rx="3" fill="#C9DDD5"/><rect x="34" y="57" width="32" height="6" rx="3" fill="#C9DDD5"/>
+    </svg>
+    <h2>No receipts yet</h2>
+    <p>Tap <b>Scan</b> to photograph a receipt. Rowkeep reads it on your phone and fills in a row you can check before saving.</p>
+  </div>
+</main>
+
+<div class="bar">
+  <button class="btn soft" id="copyBtn">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+    <span id="copyLabel">Copy</span>
+  </button>
+  <button class="btn soft" id="addBtn" aria-label="Add row by hand">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    Row
+  </button>
+  <button class="btn primary" id="scanBtn">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>
+    Scan
+  </button>
+</div>
+<input type="file" id="fileInput" accept="image/*" class="hidden">
+<input type="file" id="importInput" accept="application/json,.json" class="hidden">
+
+<!-- Row editor -->
+<dialog id="rowDlg">
+  <form class="sheet" method="dialog" id="rowForm" autocomplete="off">
+    <div class="sheet-head">
+      <h3 id="rowTitle">New row</h3>
+      <button type="button" class="close-x" data-close aria-label="Close">×</button>
+    </div>
+    <div class="sheet-body">
+      <div class="scan-preview hidden" id="scanBox">
+        <img id="scanImg" alt="Receipt photo">
+        <div class="scan-status">
+          <b id="scanHead">Reading receipt…</b>
+          <span id="scanSub">Starting the text reader</span>
+          <div class="progress"><i id="scanBar"></i></div>
+        </div>
+      </div>
+      <div id="rowFields"></div>
+      <details class="raw hidden" id="rawBox"><summary>Text Rowkeep read</summary><pre id="rawText"></pre></details>
+    </div>
+    <div class="sheet-foot">
+      <button type="button" class="btn danger hidden" id="rowDelete">Delete</button>
+      <button type="button" class="btn soft hidden" id="rowSaveNext">Save + scan next</button>
+      <button type="submit" class="btn primary" id="rowSave">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Table settings -->
+<dialog id="setDlg">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3>Table settings</h3>
+      <button type="button" class="close-x" data-close aria-label="Close">×</button>
+    </div>
+    <div class="sheet-body">
+      <label class="field"><span>Table name</span><input id="setName" maxlength="40"></label>
+
+      <div class="section-title">Columns</div>
+      <div id="setCols"></div>
+      <button type="button" class="btn ghost" id="addCol">+ Add column</button>
+      <p class="note">The second menu picks which value a scan puts in that column.</p>
+
+      <div class="section-title">Copying</div>
+      <label class="switch-row">
+        <div>Include column names<small>Adds a header row when you copy</small></div>
+        <input type="checkbox" id="setHeader">
+      </label>
+      <label class="switch-row">
+        <div>Clear selection after copy<small>Unticks rows once they're copied</small></div>
+        <input type="checkbox" id="setClearSel">
+      </label>
+
+      <div class="section-title">Tables</div>
+      <div class="stack">
+        <button type="button" class="btn soft" id="newTable">New table</button>
+        <button type="button" class="btn soft" id="dupTable">Duplicate columns into a new table</button>
+        <button type="button" class="btn soft" id="clearRows">Delete all rows in this table</button>
+        <button type="button" class="btn danger" id="delTable">Delete this table</button>
+      </div>
+
+      <div class="section-title">Backup</div>
+      <div class="stack">
+        <button type="button" class="btn soft" id="exportBtn">Export backup</button>
+        <button type="button" class="btn soft" id="importBtn">Restore from backup</button>
+      </div>
+      <p class="note">Your tables live only on this device and nothing is uploaded. Receipt photos aren't kept after scanning. Export a backup now and then, since clearing browser data or deleting the app erases your tables.</p>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="parse.js"></script>
+<script>
+(function () {
+  'use strict';
+  var KEY = 'rowkeep:v1';
+  var TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+  var FILLS = [
+    ['none', "Don't fill"], ['merchant', 'Merchant'], ['date', 'Date'], ['total', 'Total'],
+    ['subtotal', 'Subtotal'], ['tax', 'Tax'], ['tip', 'Tip'], ['payment', 'Payment method']
+  ];
+  var TYPES = [['text', 'Text'], ['date', 'Date'], ['money', 'Money']];
+  var FILL_TYPE = { date: 'date', total: 'money', subtotal: 'money', tax: 'money', tip: 'money' };
+
+  function $(s) { return document.querySelector(s); }
+  function uid() { return Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4); }
+  function el(tag, props, kids) {
+    var e = document.createElement(tag);
+    if (props) for (var k in props) {
+      if (k === 'text') e.textContent = props[k];
+      else if (k === 'class') e.className = props[k];
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), props[k]);
+      else if (k in e && k !== 'list') e[k] = props[k];
+      else e.setAttribute(k, props[k]);
+    }
+    (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+
+  // ---------- state ----------
+  function defaultTable(name) {
+    return {
+      id: uid(), name: name || 'Expenses', rows: [],
+      columns: [
+        { id: uid(), name: 'Date', type: 'date', fill: 'date' },
+        { id: uid(), name: 'Merchant', type: 'text', fill: 'merchant' },
+        { id: uid(), name: 'Category', type: 'text', fill: 'none' },
+        { id: uid(), name: 'Total', type: 'money', fill: 'total' }
+      ]
+    };
+  }
+  function fresh() {
+    var t = defaultTable();
+    return { version: 1, activeId: t.id, tables: [t], settings: { includeHeader: true, clearAfterCopy: false } };
+  }
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY));
+      if (s && s.tables && s.tables.length) { s.settings = s.settings || { includeHeader: true }; return s; }
+    } catch (e) {}
+    return fresh();
+  }
+  var state = load();
+  var selected = new Set();
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch (e) { toast("Couldn't save. Storage may be full; export a backup."); }
+  }
+  function table() {
+    var t = state.tables.find(function (x) { return x.id === state.activeId; });
+    if (!t) { t = state.tables[0]; state.activeId = t.id; }
+    return t;
+  }
+
+  // ---------- formatting ----------
+  function normMoney(v) {
+    var s = String(v == null ? '' : v).replace(/[$,\s]/g, '');
+    if (s === '') return '';
+    var n = parseFloat(s);
+    return isNaN(n) ? String(v).trim() : n.toFixed(2);
+  }
+  function showMoney(v) {
+    if (v === '' || v == null) return '';
+    var n = parseFloat(v);
+    if (isNaN(n)) return v;
+    return (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function showDate(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+    return m ? (+m[2]) + '/' + (+m[3]) + '/' + m[1].slice(2) : (v || '');
+  }
+
+  // ---------- render ----------
+  function render() {
+    var t = table();
+    var pick = $('#tablePick');
+    pick.innerHTML = '';
+    state.tables.forEach(function (x) { pick.appendChild(el('option', { value: x.id, text: x.name })); });
+    pick.appendChild(el('option', { value: '__new', text: '+ New table…' }));
+    pick.value = t.id;
+
+    selected.forEach(function (id) { if (!t.rows.some(function (r) { return r.id === id; })) selected.delete(id); });
+
+    var has = t.rows.length > 0;
+    $('#gridWrap').classList.toggle('hidden', !has);
+    $('#empty').classList.toggle('hidden', has);
+
+    var moneyCols = t.columns.filter(function (c) { return c.type === 'money'; });
+    var sumCol = moneyCols.find(function (c) { return c.fill === 'total'; }) || moneyCols[moneyCols.length - 1];
+    var summary = $('#summary');
+    summary.innerHTML = '';
+    if (has) {
+      summary.appendChild(el('span', null, [el('b', { text: String(t.rows.length) }), t.rows.length === 1 ? ' row' : ' rows']));
+      if (sumCol) {
+        var tot = t.rows.reduce(function (a, r) { var n = parseFloat(r.values[sumCol.id]); return a + (isNaN(n) ? 0 : n); }, 0);
+        summary.appendChild(el('span', null, [sumCol.name + ' ', el('b', { text: showMoney(tot.toFixed(2)) })]));
+      }
+    }
+
+    var thead = $('#grid thead'), tbody = $('#grid tbody'), tfoot = $('#grid tfoot');
+    thead.innerHTML = ''; tbody.innerHTML = ''; tfoot.innerHTML = '';
+    var allBox = el('input', { type: 'checkbox', 'aria-label': 'Select all rows' });
+    allBox.checked = has && selected.size === t.rows.length;
+    allBox.indeterminate = selected.size > 0 && selected.size < t.rows.length;
+    allBox.addEventListener('change', function () {
+      if (allBox.checked) t.rows.forEach(function (r) { selected.add(r.id); }); else selected.clear();
+      render();
+    });
+    var hr = el('tr', null, [el('th', { class: 'sel' }, [allBox])]);
+    t.columns.forEach(function (c) { hr.appendChild(el('th', { class: c.type === 'money' ? 'money' : '', text: c.name })); });
+    thead.appendChild(hr);
+
+    t.rows.forEach(function (r) {
+      var box = el('input', { type: 'checkbox', 'aria-label': 'Select row' });
+      box.checked = selected.has(r.id);
+      box.addEventListener('click', function (e) { e.stopPropagation(); });
+      box.addEventListener('change', function () { box.checked ? selected.add(r.id) : selected.delete(r.id); render(); });
+      var tr = el('tr', { class: selected.has(r.id) ? 'picked' : '', onclick: function () { openRow(r); } },
+        [el('td', { class: 'sel', onclick: function (e) { e.stopPropagation(); box.click(); } }, [box])]);
+      t.columns.forEach(function (c) {
+        var v = r.values[c.id];
+        var shown = c.type === 'money' ? showMoney(v) : c.type === 'date' ? showDate(v) : (v || '');
+        tr.appendChild(el('td', { class: (c.type === 'money' ? 'money' : '') + (shown ? '' : ' empty-cell'), text: shown || '–' }));
+      });
+      tbody.appendChild(tr);
+    });
+
+    if (has && moneyCols.length) {
+      var fr = el('tr', null, [el('td', { class: 'sel', text: 'Σ' })]);
+      t.columns.forEach(function (c) {
+        if (c.type !== 'money') return fr.appendChild(el('td'));
+        var s = t.rows.reduce(function (a, r) { var n = parseFloat(r.values[c.id]); return a + (isNaN(n) ? 0 : n); }, 0);
+        fr.appendChild(el('td', { class: 'money', text: showMoney(s.toFixed(2)) }));
+      });
+      tfoot.appendChild(fr);
+    }
+
+    $('#copyLabel').textContent = selected.size ? 'Copy ' + selected.size : 'Copy';
+    $('#copyBtn').disabled = !has;
+  }
+
+  // ---------- copy ----------
+  function cell(v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function (res, rej) {
+      var ta = el('textarea', { value: text });
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy') ? res() : rej(); } catch (e) { rej(e); }
+      ta.remove();
+    });
+  }
+  $('#copyBtn').addEventListener('click', function () {
+    var t = table();
+    var rows = selected.size ? t.rows.filter(function (r) { return selected.has(r.id); }) : t.rows;
+    var lines = [];
+    if (state.settings.includeHeader) lines.push(t.columns.map(function (c) { return cell(c.name); }).join('\t'));
+    rows.forEach(function (r) { lines.push(t.columns.map(function (c) { return cell(r.values[c.id]); }).join('\t')); });
+    copyText(lines.join('\n')).then(function () {
+      toast('Copied ' + rows.length + (rows.length === 1 ? ' row' : ' rows') + '. Paste into Excel, Sheets or Notes.');
+      if (state.settings.clearAfterCopy) { selected.clear(); render(); }
+    }, function () { toast("Couldn't copy. Try again."); });
+  });
+
+  // ---------- row editor ----------
+  var editing = null;      // row being edited, or null for new
+  var dirty = {};          // fields the user typed in, so OCR doesn't overwrite them
+  var scanToken = 0;
+  var rowDlg = $('#rowDlg');
+
+  function buildFields(values) {
+    var t = table(), box = $('#rowFields');
+    box.innerHTML = '';
+    dirty = {};
+    t.columns.forEach(function (c) {
+      var input = el('input', {
+        type: c.type === 'date' ? 'date' : 'text',
+        name: c.id, value: values[c.id] || '',
+        inputmode: c.type === 'money' ? 'decimal' : 'text',
+        placeholder: c.type === 'money' ? '0.00' : ''
+      });
+      input.addEventListener('input', function () { dirty[c.id] = true; input.parentNode.classList.remove('filled'); });
+      box.appendChild(el('label', { class: 'field' }, [el('span', { text: c.name }), input]));
+    });
+  }
+
+  function openRow(row) {
+    editing = row || null;
+    scanToken++;
+    $('#rowTitle').textContent = row ? 'Edit row' : 'New row';
+    $('#rowDelete').classList.toggle('hidden', !row);
+    $('#rowSaveNext').classList.add('hidden');
+    $('#scanBox').classList.add('hidden');
+    $('#rawBox').classList.add('hidden');
+    var vals = {};
+    if (row) vals = row.values;
+    else table().columns.forEach(function (c) { if (c.fill === 'date') vals[c.id] = new Date().toLocaleDateString('en-CA'); });
+    buildFields(vals);
+    rowDlg.showModal();
+  }
+
+  function saveRow() {
+    var t = table(), values = {};
+    t.columns.forEach(function (c) {
+      var v = rowDlg.querySelector('[name="' + c.id + '"]').value.trim();
+      values[c.id] = c.type === 'money' ? normMoney(v) : v;
+    });
+    if (editing) editing.values = values;
+    else t.rows.push({ id: uid(), created: Date.now(), values: values });
+    save(); render();
+    toast(editing ? 'Row updated' : 'Row saved');
+  }
+
+  $('#rowForm').addEventListener('submit', function (e) { e.preventDefault(); saveRow(); rowDlg.close(); });
+  $('#rowSaveNext').addEventListener('click', function () { saveRow(); rowDlg.close(); $('#fileInput').click(); });
+  $('#rowDelete').addEventListener('click', function () {
+    if (!editing || !confirm('Delete this row?')) return;
+    var t = table();
+    t.rows = t.rows.filter(function (r) { return r !== editing; });
+    selected.delete(editing.id);
+    save(); render(); rowDlg.close(); toast('Row deleted');
+  });
+  $('#addBtn').addEventListener('click', function () { openRow(null); });
+
+  // ---------- scanning ----------
+  var workerPromise = null;
+  var progressHook = null;
+
+  function loadScript(src) {
+    return new Promise(function (res, rej) {
+      var s = el('script', { src: src }); s.onload = res; s.onerror = function () { rej(new Error('load')); };
+      document.head.appendChild(s);
+    });
+  }
+  function getWorker() {
+    if (!workerPromise) {
+      workerPromise = (window.Tesseract ? Promise.resolve() : loadScript(TESSERACT_URL)).then(function () {
+        return Tesseract.createWorker('eng', 1, {
+          logger: function (m) { if (progressHook) progressHook(m); }
+        });
+      }).catch(function (e) { workerPromise = null; throw e; });
+    }
+    return workerPromise;
+  }
+
+  // Downscale, grayscale and stretch contrast: faster and more accurate OCR on phone photos.
+  function prepImage(file) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var max = 2000, scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        var w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+        var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        var ctx = cv.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, w, h);
+        var d = ctx.getImageData(0, 0, w, h), p = d.data, lo = 255, hi = 0, i, g;
+        var hist = new Uint32Array(256);
+        for (i = 0; i < p.length; i += 4) { g = (p[i] * 299 + p[i + 1] * 587 + p[i + 2] * 114) / 1000 | 0; p[i] = g; hist[g]++; }
+        var n = p.length / 4, acc = 0;
+        for (i = 0; i < 256; i++) { acc += hist[i]; if (acc > n * 0.02) { lo = i; break; } }
+        acc = 0;
+        for (i = 255; i >= 0; i--) { acc += hist[i]; if (acc > n * 0.02) { hi = i; break; } }
+        var span = Math.max(1, hi - lo);
+        for (i = 0; i < p.length; i += 4) {
+          g = Math.max(0, Math.min(255, ((p[i] - lo) * 255 / span) | 0));
+          p[i] = p[i + 1] = p[i + 2] = g;
+        }
+        ctx.putImageData(d, 0, 0);
+        res({ canvas: cv, url: url });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('image')); };
+      img.src = url;
+    });
+  }
+
+  function setScan(head, sub, pct) {
+    if (head != null) $('#scanHead').textContent = head;
+    if (sub != null) $('#scanSub').textContent = sub;
+    if (pct != null) $('#scanBar').style.width = Math.round(pct * 100) + '%';
+  }
+
+  function applyParsed(parsed) {
+    var filled = 0;
+    table().columns.forEach(function (c) {
+      if (c.fill === 'none' || dirty[c.id]) return;
+      var v = parsed[c.fill];
+      if (!v) return;
+      var input = rowDlg.querySelector('[name="' + c.id + '"]');
+      if (!input) return;
+      input.value = c.type === 'money' ? normMoney(v) : v;
+      input.parentNode.classList.add('filled');
+      filled++;
+    });
+    return filled;
+  }
+
+  $('#scanBtn').addEventListener('click', function () { $('#fileInput').click(); });
+  $('#fileInput').addEventListener('change', function (e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    openRow(null);
+    var token = scanToken;
+    $('#rowTitle').textContent = 'New row from receipt';
+    $('#scanBox').classList.remove('hidden');
+    $('#rowSaveNext').classList.remove('hidden');
+    setScan('Reading receipt…', 'Preparing photo', 0.03);
+
+    prepImage(file).then(function (prep) {
+      if (token !== scanToken) return;
+      $('#scanImg').src = prep.url;
+      var first = !window.Tesseract;
+      setScan(null, first ? 'Loading the text reader (first time only)' : 'Starting the text reader', 0.08);
+      progressHook = function (m) {
+        if (token !== scanToken) return;
+        if (m.status === 'recognizing text') setScan(null, 'Reading text', 0.25 + m.progress * 0.75);
+        else if (/loading/.test(m.status)) setScan(null, 'Loading the text reader (first time only)', 0.08 + (m.progress || 0) * 0.15);
+      };
+      return getWorker().then(function (w) { return w.recognize(prep.canvas); });
+    }).then(function (res) {
+      if (!res || token !== scanToken) return;
+      var text = res.data.text || '';
+      var n = applyParsed(RowkeepParse.parseReceipt(text));
+      $('#rawText').textContent = text.trim() || '(no text found)';
+      $('#rawBox').classList.remove('hidden');
+      setScan(n ? 'Check the highlighted fields' : "Couldn't find much",
+              n ? 'Fix anything it misread, then save.' : 'Try a flatter, brighter photo, or fill it in by hand.', 1);
+    }).catch(function (err) {
+      if (token !== scanToken) return;
+      var offline = !navigator.onLine;
+      setScan("Couldn't read this receipt",
+        offline ? 'The text reader needs internet the first time. Fill it in by hand for now.' : 'Fill it in by hand, or try another photo.', 0);
+      console.warn(err);
+    });
+  });
+
+  // ---------- table picker ----------
+  $('#tablePick').addEventListener('change', function (e) {
+    if (e.target.value === '__new') { newTable(); return; }
+    state.activeId = e.target.value; selected.clear(); save(); render();
+  });
+  function newTable(copyFrom) {
+    var name = prompt('Name for the new table', copyFrom ? copyFrom.name + ' copy' : 'Table ' + (state.tables.length + 1));
+    if (name === null) { render(); return false; }
+    var t = defaultTable(name.trim() || 'Untitled');
+    if (copyFrom) t.columns = copyFrom.columns.map(function (c) { return { id: uid(), name: c.name, type: c.type, fill: c.fill }; });
+    state.tables.push(t); state.activeId = t.id; selected.clear();
+    save(); render(); return true;
+  }
+
+  // ---------- settings ----------
+  var setDlg = $('#setDlg');
+  function renderCols() {
+    var t = table(), box = $('#setCols');
+    box.innerHTML = '';
+    t.columns.forEach(function (c, i) {
+      var name = el('input', { class: 'input', value: c.name, 'aria-label': 'Column name', maxlength: 30 });
+      name.addEventListener('input', function () { c.name = name.value; save(); });
+      var type = el('select', { class: 'input', 'aria-label': 'Column type' },
+        TYPES.map(function (o) { return el('option', { value: o[0], text: o[1] }); }));
+      type.value = c.type;
+      type.addEventListener('change', function () { c.type = type.value; save(); });
+      var fill = el('select', { class: 'input', 'aria-label': 'Fill from receipt' },
+        FILLS.map(function (o) { return el('option', { value: o[0], text: o[0] === 'none' ? 'No autofill' : 'Fill: ' + o[1] }); }));
+      fill.value = c.fill || 'none';
+      fill.addEventListener('change', function () {
+        c.fill = fill.value;
+        if (FILL_TYPE[c.fill]) { c.type = FILL_TYPE[c.fill]; type.value = c.type; }
+        save();
+      });
+      function move(d) {
+        var j = i + d; if (j < 0 || j >= t.columns.length) return;
+        t.columns.splice(j, 0, t.columns.splice(i, 1)[0]); save(); renderCols();
+      }
+      var up = el('button', { type: 'button', class: 'mini', 'aria-label': 'Move up', text: '↑', onclick: function () { move(-1); } });
+      var down = el('button', { type: 'button', class: 'mini', 'aria-label': 'Move down', text: '↓', onclick: function () { move(1); } });
+      var del = el('button', { type: 'button', class: 'mini del', 'aria-label': 'Delete column', text: '✕', onclick: function () {
+        if (t.columns.length === 1) { toast('A table needs at least one column'); return; }
+        if (!confirm('Delete the "' + c.name + '" column and its values?')) return;
+        t.columns.splice(i, 1);
+        t.rows.forEach(function (r) { delete r.values[c.id]; });
+        save(); renderCols();
+      } });
+      up.disabled = i === 0; down.disabled = i === t.columns.length - 1;
+      box.appendChild(el('div', { class: 'col-card' }, [
+        el('div', { class: 'col-row' }, [name, up, down, del]),
+        el('div', { class: 'col-row' }, [type, fill])
+      ]));
+    });
+  }
+  function openSettings() {
+    var t = table();
+    $('#setName').value = t.name;
+    $('#setHeader').checked = !!state.settings.includeHeader;
+    $('#setClearSel').checked = !!state.settings.clearAfterCopy;
+    renderCols();
+    setDlg.showModal();
+  }
+  $('#settingsBtn').addEventListener('click', openSettings);
+  $('#setName').addEventListener('input', function (e) { table().name = e.target.value || 'Untitled'; save(); });
+  $('#setHeader').addEventListener('change', function (e) { state.settings.includeHeader = e.target.checked; save(); });
+  $('#setClearSel').addEventListener('change', function (e) { state.settings.clearAfterCopy = e.target.checked; save(); });
+  $('#addCol').addEventListener('click', function () {
+    table().columns.push({ id: uid(), name: 'Column ' + (table().columns.length + 1), type: 'text', fill: 'none' });
+    save(); renderCols();
+    var inputs = $('#setCols').querySelectorAll('.col-card input');
+    var last = inputs[inputs.length - 1]; last.focus(); last.select();
+  });
+  setDlg.addEventListener('close', render);
+  $('#newTable').addEventListener('click', function () { if (newTable()) setDlg.close(); });
+  $('#dupTable').addEventListener('click', function () { if (newTable(table())) setDlg.close(); });
+  $('#clearRows').addEventListener('click', function () {
+    var t = table();
+    if (!t.rows.length) { toast('This table is already empty'); return; }
+    if (!confirm('Delete all ' + t.rows.length + ' rows in "' + t.name + '"? Columns stay.')) return;
+    t.rows = []; selected.clear(); save(); setDlg.close(); toast('Rows deleted');
+  });
+  $('#delTable').addEventListener('click', function () {
+    var t = table();
+    if (!confirm('Delete "' + t.name + '" and all ' + t.rows.length + ' rows? This can\'t be undone.')) return;
+    state.tables = state.tables.filter(function (x) { return x !== t; });
+    if (!state.tables.length) state.tables.push(defaultTable());
+    state.activeId = state.tables[0].id; selected.clear();
+    save(); setDlg.close(); toast('Table deleted');
+  });
+
+  // ---------- backup ----------
+  $('#exportBtn').addEventListener('click', function () {
+    var name = 'rowkeep-backup-' + new Date().toLocaleDateString('en-CA') + '.json';
+    var json = JSON.stringify(state, null, 1);
+    var file;
+    try { file = new File([json], name, { type: 'application/json' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Rowkeep backup' }).catch(function () {});
+      return;
+    }
+    var a = el('a', { href: URL.createObjectURL(new Blob([json], { type: 'application/json' })), download: name });
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('Backup downloaded');
+  });
+  $('#importBtn').addEventListener('click', function () { $('#importInput').click(); });
+  $('#importInput').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    f.text().then(function (txt) {
+      var s = JSON.parse(txt);
+      if (!s || !Array.isArray(s.tables) || !s.tables.length) throw new Error('bad');
+      if (!confirm('Replace everything on this device with this backup (' + s.tables.length + ' tables)?')) return;
+      s.settings = s.settings || { includeHeader: true };
+      state = s; selected.clear(); save(); setDlg.close(); toast('Backup restored');
+    }).catch(function () { toast("That file isn't a Rowkeep backup"); });
+  });
+
+  // ---------- misc ----------
+  document.querySelectorAll('[data-close]').forEach(function (b) {
+    b.addEventListener('click', function () { b.closest('dialog').close(); });
+  });
+  [rowDlg, setDlg].forEach(function (d) {
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+  });
+  rowDlg.addEventListener('close', function () { scanToken++; });
+
+  var toastTimer;
+  function toast(msg) {
+    var t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+  }
+
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+  window.addEventListener('storage', function (e) { if (e.key === KEY) { state = load(); render(); } });
+
+  render();
+})();
+</script>
+</body>
+</html>
