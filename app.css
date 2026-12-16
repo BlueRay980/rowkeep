@@ -145,4 +145,13 @@ details.raw pre { white-space: pre-wrap; background: var(--card); border: 1px so
   opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; max-width: 90vw; text-align: center; z-index: 50;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.has-action.show { pointer-events: auto; }
+#toast button { margin-left: 12px; border: 0; background: transparent; color: inherit; text-decoration: underline; font-weight: 700; font-size: 15px; padding: 4px 2px; }
+
+.banner { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--soft-bg); color: var(--ink); font-size: 14px; border-bottom: 1px solid var(--line); }
+.banner span { flex: 1; }
+.banner-btn { border: 0; border-radius: 10px; background: var(--brand); color: #fff; font-weight: 650; padding: 8px 12px; flex-shrink: 0; }
+
+/* Blurred while the app is in the background, so the app-switcher picture doesn't show the tables. */
+body.veiled main, body.veiled dialog, body.veiled .table-pick, body.veiled #toast { filter: blur(18px); }
 .hidden { display: none !important; }

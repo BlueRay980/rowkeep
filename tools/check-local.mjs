@@ -2,7 +2,7 @@
 //   node tools/check-local.mjs
 // Fails if an app file points at another site, if the page's security policy is missing or lets
 // the page connect elsewhere, or if a pinned third-party file no longer matches its checked hash.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
@@ -12,7 +12,7 @@ const read = (f) => readFileSync(join(root, f), 'utf8');
 const problems = [];
 
 // 1. No app file may load or reach anything on another site.
-const APP_FILES = ['index.html', 'app.js', 'app.css', 'theme.js', 'parse.js', 'sw.js', 'manifest.webmanifest'];
+const APP_FILES = ['index.html', 'app.js', 'app.css', 'theme.js', 'parse.js', 'pins.js', 'sw.js', 'manifest.webmanifest'];
 for (const f of APP_FILES) {
   read(f).split('\n').forEach((line, i) => {
     const urls = line.match(/\b(?:https?:|wss?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s'"`)]*/gi) || [];
@@ -39,21 +39,35 @@ if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)) problems.push('index.html has an
 if (/<style[\s>]/i.test(html)) problems.push('index.html has an inline <style>; move it to app.css');
 
 // 3. Pinned third-party files must match the hashes checked when they were added (vendor/README.md).
-const PINNED = {
-  'vendor/tesseract-5.1.1/tesseract.min.js': 'a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8',
-  'vendor/tesseract-5.1.1/worker.min.js': 'aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc',
-  'vendor/tesseract-5.1.1/tesseract-core-simd-lstm.wasm.js': 'ce20eda9533cbed1e6c2b4276fbae1e0adc61b6754b5513084be601787b457cf',
-  'vendor/tesseract-5.1.1/tesseract-core-lstm.wasm.js': '8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa',
-  'vendor/tesseract-5.1.1/lang/eng.traineddata.gz': '45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91',
-  'vendor/fonts/space-grotesk-latin-500-normal.woff2': '1b1a8131d9edf975d9decee81e2f2bf504812f7a4f498e5500f28a613e22e64c',
-  'vendor/fonts/space-grotesk-latin-700-normal.woff2': '35f8aec56cfd5cbfdb03cc68733a54a0b05bb3617ffcd5fd332badc0b045ca55'
-};
+// The table lives in pins.js, which the service worker and the app read too, so the three can't drift.
+const pinsHost = {};
+new Function('self', read('pins.js'))(pinsHost);
+const PINNED = pinsHost.ROWKEEP_PINS || {};
+if (Object.keys(PINNED).length === 0) problems.push('pins.js defines no pinned files');
+const vendorFiles = (dir) => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) =>
+  e.isDirectory() ? vendorFiles(dir + '/' + e.name) : [dir + '/' + e.name]);
+for (const f of vendorFiles('vendor')) {
+  if (/\.(js|wasm|gz|woff2?|traineddata)$/.test(f) && !PINNED[f]) problems.push(`${f} is served but not pinned in pins.js`);
+}
 for (const [f, want] of Object.entries(PINNED)) {
   let got;
   try { got = createHash('sha256').update(readFileSync(join(root, f))).digest('hex'); }
   catch { problems.push(`${f} is missing`); continue; }
   if (got !== want) problems.push(`${f} changed (sha256 ${got})`);
 }
+
+// 4. The guards that use the pins, and the others from the 2026-12-16 audit, are still wired in.
+const sw = read('sw.js'), app = read('app.js'), theme = read('theme.js');
+const need = [
+  [/importScripts\('pins\.js'\)/.test(sw), 'sw.js must load pins.js (W9)'],
+  [/crypto\.subtle\.digest\('SHA-256'/.test(sw) && /function checked\(/.test(sw), 'sw.js must hash vendor files before caching them (W9)'],
+  [/integrity: integrity/.test(app) && /'vendor\/tesseract-5\.1\.1\/tesseract\.min\.js'\)/.test(app), 'app.js must load the text reader with an integrity hash (W9)'],
+  [/<script src="pins\.js"><\/script>\s*<script src="parse\.js"><\/script>\s*<script src="app\.js">/.test(html), 'index.html must load pins.js before app.js'],
+  [/window\.top !== window\.self/.test(theme) && /ROWKEEP_FRAMED/.test(app), 'theme.js must hide the page inside a frame, and app.js must not start (W5)'],
+  [/MAX_BACKUP_BYTES/.test(app) && /UNDO_KEY/.test(app), 'restore must have a size limit and an undo copy (W8)'],
+  [/visibilitychange/.test(app) && /body\.veiled main\b[^{]*\{[^}]*blur\(/.test(read('app.css')), 'the tables must blur in the background (W10)'],
+];
+for (const [ok, what] of need) if (!ok) problems.push(what);
 
 if (problems.length) {
   console.error('Rowkeep locality check FAILED:\n- ' + problems.join('\n- '));

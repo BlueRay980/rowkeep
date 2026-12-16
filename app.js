@@ -1,6 +1,11 @@
 (function () {
   'use strict';
+  if (window.ROWKEEP_FRAMED) return; // inside another site's frame: theme.js hid the page, so don't start
   var KEY = 'rowkeep:v1';
+  var UNDO_KEY = 'rowkeep:v1:undo';  // the tables as they were before the last restore, kept an hour
+  var UNDO_MS = 60 * 60 * 1000;
+  var MAX_BACKUP_BYTES = 10 * 1024 * 1024;
+  var BACKUP_NUDGE_MS = 30 * 24 * 60 * 60 * 1000;
   // The text reader is served from this site, pinned to one checked version (see vendor/README.md).
   // Nothing is loaded from any other site, and the page's security policy blocks it if something tries.
   var OCR_BASE = new URL('vendor/tesseract-5.1.1/', location.href).href;
@@ -90,6 +95,7 @@
       clearAfterCopy: set.clearAfterCopy === true
     };
     if (['auto', 'light', 'dark'].indexOf(set.theme) >= 0) settings.theme = set.theme;
+    if (typeof set.lastBackup === 'number' && isFinite(set.lastBackup)) settings.lastBackup = set.lastBackup;
     var active = tables.some(function (t) { return t.id === s.activeId; }) ? s.activeId : tables[0].id;
     return { version: 1, activeId: active, tables: tables, settings: settings };
   }
@@ -295,15 +301,26 @@
   var progressHook = null;
   var photoUrl = null;     // object URL of the photo on screen, released when the editor closes
 
-  function loadScript(src) {
+  // Subresource integrity from pins.js: the browser refuses the script if its bytes differ from the
+  // checked copy, and a file with no pin is not loaded at all.
+  function sri(path) {
+    var h = window.ROWKEEP_PINS && window.ROWKEEP_PINS[path];
+    if (!/^[0-9a-f]{64}$/.test(h || '')) return null;
+    var bin = '';
+    for (var i = 0; i < 64; i += 2) bin += String.fromCharCode(parseInt(h.slice(i, i + 2), 16));
+    return 'sha256-' + btoa(bin);
+  }
+  function loadScript(src, pin) {
     return new Promise(function (res, rej) {
-      var s = el('script', { src: src }); s.onload = res; s.onerror = function () { rej(new Error('load')); };
+      var integrity = sri(pin);
+      if (!integrity) { rej(new Error('unpinned')); return; }
+      var s = el('script', { src: src, integrity: integrity }); s.onload = res; s.onerror = function () { rej(new Error('load')); };
       document.head.appendChild(s);
     });
   }
   function getWorker() {
     if (!workerPromise) {
-      workerPromise = (window.Tesseract ? Promise.resolve() : loadScript(OCR_BASE + 'tesseract.min.js')).then(function () {
+      workerPromise = (window.Tesseract ? Promise.resolve() : loadScript(OCR_BASE + 'tesseract.min.js', 'vendor/tesseract-5.1.1/tesseract.min.js')).then(function () {
         // Every path is set, so the reader never falls back to its default download sites.
         return Tesseract.createWorker('eng', 1, {
           workerPath: OCR_BASE + 'worker.min.js',
@@ -470,6 +487,8 @@
     $('#setClearSel').checked = !!state.settings.clearAfterCopy;
     renderCols(); applyTheme();
     $('#csvBtn').textContent = selected.size ? 'Export CSV (' + selected.size + ' ticked)' : 'Export CSV';
+    $('#lastBackup').textContent = 'Last backup: ' + ago(state.settings.lastBackup);
+    $('#undoRestore').classList.toggle('hidden', !readUndo());
     setDlg.showModal();
   }
   $('#settingsBtn').addEventListener('click', openSettings);
@@ -558,25 +577,67 @@
   if (darkQuery) (darkQuery.addEventListener ? darkQuery.addEventListener('change', applyTheme) : darkQuery.addListener(applyTheme));
 
   // ---------- backup ----------
+  function ago(t) {
+    if (!t) return 'never';
+    var days = Math.floor((Date.now() - t) / 86400000);
+    return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago';
+  }
+  function backedUp() { state.settings.lastBackup = Date.now(); save(); updateBanner(); }
   $('#exportBtn').addEventListener('click', function () {
     var name = 'rowkeep-backup-' + new Date().toLocaleDateString('en-CA') + '.json';
     var json = JSON.stringify(state, null, 1);
     saveFile(new Blob([json], { type: 'application/json' }), name, 'Rowkeep backup').then(function (r) {
+      if (r === 'cancelled') return;
+      backedUp();
       if (r === 'downloaded') toast('Backup downloaded');
     });
   });
+
+  // Restore keeps the tables it replaces for an hour, so a wrong file can be undone.
+  function dropUndo() { try { localStorage.removeItem(UNDO_KEY); } catch (e) {} }
+  function readUndo() {
+    try {
+      var u = JSON.parse(localStorage.getItem(UNDO_KEY));
+      if (obj(u) && typeof u.at === 'number' && Date.now() - u.at < UNDO_MS && Date.now() >= u.at) {
+        var s = clean(u.state);
+        if (s) return s;
+      }
+    } catch (e) {}
+    dropUndo();
+    return null;
+  }
+  function undoRestore() {
+    var s = readUndo();
+    if (!s) { toast('Nothing to undo'); return; }
+    if (state.settings.theme) s.settings.theme = state.settings.theme;
+    state = s; selected.clear(); save(); dropUndo();
+    applyTheme(); render(); updateBanner(); setDlg.close();
+    toast('Restore undone');
+  }
+  $('#undoRestore').addEventListener('click', undoRestore);
+  function restore(s) {
+    var rowCount = s.tables.reduce(function (a, t) { return a + t.rows.length; }, 0);
+    if (!confirm('Replace everything on this device with this backup (' + s.tables.length +
+      (s.tables.length === 1 ? ' table, ' : ' tables, ') + rowCount + (rowCount === 1 ? ' row' : ' rows') + ')?')) return;
+    var kept = true;
+    try { localStorage.setItem(UNDO_KEY, JSON.stringify({ at: Date.now(), state: state })); } catch (e) { kept = false; }
+    if (!kept && !confirm("There isn't room on this device to keep a copy for undo. Restore anyway? Your current tables will be gone for good.")) return;
+    if (!s.settings.theme && state.settings.theme) s.settings.theme = state.settings.theme;
+    // The date of the last backup belongs to this device, not to the file.
+    if (state.settings.lastBackup) s.settings.lastBackup = state.settings.lastBackup; else delete s.settings.lastBackup;
+    state = s; selected.clear(); save(); applyTheme(); render(); updateBanner(); setDlg.close();
+    toast('Backup restored', kept ? { action: 'Undo', run: undoRestore, ms: 10000 } : null);
+  }
   $('#importBtn').addEventListener('click', function () { $('#importInput').click(); });
   $('#importInput').addEventListener('change', function (e) {
     var f = e.target.files && e.target.files[0]; e.target.value = '';
     if (!f) return;
+    // Checked before reading, so a huge file can't stall the app or fill memory.
+    if (f.size > MAX_BACKUP_BYTES) { toast('That file is over 10 MB, too big to be a Rowkeep backup'); return; }
     f.text().then(function (txt) {
       var s = clean(JSON.parse(txt));
       if (!s) throw new Error('bad');
-      var rowCount = s.tables.reduce(function (a, t) { return a + t.rows.length; }, 0);
-      if (!confirm('Replace everything on this device with this backup (' + s.tables.length +
-        (s.tables.length === 1 ? ' table, ' : ' tables, ') + rowCount + (rowCount === 1 ? ' row' : ' rows') + ')?')) return;
-      if (!s.settings.theme && state.settings.theme) s.settings.theme = state.settings.theme;
-      state = s; selected.clear(); save(); applyTheme(); setDlg.close(); toast('Backup restored');
+      restore(s);
     }).catch(function () { toast("That file isn't a Rowkeep backup"); });
   });
 
@@ -596,17 +657,59 @@
   });
 
   var toastTimer;
-  function toast(msg) {
-    var t = $('#toast'); t.textContent = msg; t.classList.add('show');
-    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+  // opts: { action: button label, run: what it does, ms: how long the toast stays }
+  function toast(msg, opts) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.classList.toggle('has-action', !!(opts && opts.action));
+    if (opts && opts.action) {
+      t.appendChild(el('button', { type: 'button', text: opts.action, onclick: function () {
+        t.classList.remove('show'); opts.run();
+      } }));
+    }
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, (opts && opts.ms) || 2600);
   }
+
+  // ---------- banner: install to the Home Screen, and back up ----------
+  // Safari erases a site's storage after 7 days of Safari use without a visit. A Home Screen app
+  // is exempt, so on iPhone and iPad in the browser the banner says so and doesn't go away.
+  var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var installed = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  function updateBanner() {
+    var b = $('#banner'), btn = $('#bannerBtn');
+    var rows = state.tables.reduce(function (a, t) { return a.concat(t.rows); }, []);
+    var since = state.settings.lastBackup || rows.reduce(function (a, r) { return Math.min(a, r.created); }, Date.now());
+    var text = null, action = false;
+    if (ios && !installed) {
+      text = 'Add Rowkeep to your Home Screen (Share, then Add to Home Screen), or Safari may erase your tables after a week without use.';
+    } else if (rows.length && Date.now() - since > BACKUP_NUDGE_MS) {
+      text = state.settings.lastBackup ? 'Last backup ' + ago(state.settings.lastBackup) + '.' : 'Your tables have never been backed up.';
+      action = true;
+    }
+    b.classList.toggle('hidden', !text);
+    $('#bannerText').textContent = text || '';
+    btn.classList.toggle('hidden', !action);
+  }
+  $('#bannerBtn').addEventListener('click', function () { $('#exportBtn').click(); });
+
+  // ---------- app-switcher snapshot ----------
+  // The phone saves a picture of the screen when the app goes to the background. Blur the tables
+  // first, as far as a web page can; the picture may be taken before the blur is painted.
+  function veil(on) { document.body.classList.toggle('veiled', on); }
+  document.addEventListener('visibilitychange', function () { veil(document.visibilityState === 'hidden'); });
+  window.addEventListener('pagehide', function () { veil(true); });
+  window.addEventListener('pageshow', function () { veil(false); });
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(function () {});
   }
-  window.addEventListener('storage', function (e) { if (e.key === KEY) { state = load(); applyTheme(); render(); } });
+  window.addEventListener('storage', function (e) { if (e.key === KEY) { state = load(); applyTheme(); render(); updateBanner(); } });
 
+  readUndo(); // drops an undo copy older than an hour
   applyTheme();
   render();
+  updateBanner();
 })();

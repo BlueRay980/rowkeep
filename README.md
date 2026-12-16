@@ -35,11 +35,14 @@ Install it before you add any receipts. On iPhone, the home-screen app keeps its
 - The app loads nothing from any other site. The text reader (Tesseract.js 5.1.1), its English language data and the font are served from this site, pinned and checked (see `vendor/README.md`). They download once, about 7 MB, on the first scan; later scans work offline.
 - A Content-Security-Policy in `index.html` enforces this: the browser refuses any connection to another site, so even a bug or a bad library can't upload your tables.
 - Copy and CSV put a `'` in front of any cell that starts with `=`, `+`, `-` or `@`, so a spreadsheet can't run it as a formula.
-- Restoring a backup rebuilds it into the app's own format and drops anything else in the file.
-- Clearing Safari or Chrome data, or deleting the app, erases the tables. Use **⋯ → Export backup** now and then. Backups and CSV files are plain text: keep them somewhere private.
+- Restoring a backup rebuilds it into the app's own format and drops anything else in the file. Files over 10 MB are refused unread, and **Undo** (in the toast, or **⋯ → Undo last restore** for an hour) puts back the tables it replaced.
+- Clearing Safari or Chrome data, or deleting the app, erases the tables. Use **⋯ → Export backup** now and then; the menu shows the date of the last one, and a banner asks for one after 30 days. Backups and CSV files are plain text: keep them somewhere private.
+- On iPhone and iPad in Safari, a banner asks you to add Rowkeep to the Home Screen: Safari erases a site's storage after 7 days of use without a visit, and Home Screen apps are exempt.
+- The pinned files are checked on the phone too: the service worker hashes each one before caching it and refuses a mismatch, and the text reader's script carries an integrity hash. All three checks read `pins.js`.
+- The page hides itself inside another site's frame, and blurs the tables when the app goes to the background so the app switcher's picture doesn't show them (best effort: the phone may take the picture first).
 - **Host it on its own domain.** Every Pages site under `<your-username>.github.io` shares one browser origin, so any other page you publish there can read Rowkeep's storage. Give Rowkeep a custom domain or a GitHub account with no other Pages sites.
 
-Before pushing, run `node tools/check-local.mjs`. It fails if a file points at another site, the security policy is loosened, or a pinned file has changed.
+Before pushing, run `node tools/check-local.mjs` and `node --test tools/test.mjs`. The first fails if a file points at another site, the security policy is loosened, a pinned file has changed or one of the guards above is unhooked; the second proves the service worker refuses a changed file and that the first check fails when it should.
 
 ## Files
 
@@ -50,8 +53,10 @@ Before pushing, run `node tools/check-local.mjs`. It fails if a file points at a
 | `app.css` | Styles |
 | `theme.js` | Picks light or dark before the page draws |
 | `parse.js` | Pulls merchant, date, subtotal, tax, tip, total and payment method out of the scanned text |
-| `sw.js` | Service worker that lets the app open offline and caches the text reader |
+| `sw.js` | Service worker that lets the app open offline and caches the text reader after checking it |
+| `pins.js` | SHA-256 of each pinned file, read by the service worker, the app and the check |
 | `vendor/` | Pinned copies of the text reader, its language data and the font |
 | `tools/check-local.mjs` | Checks that nothing in the app reaches another site |
+| `tools/test.mjs` | Tests for the integrity check and for check-local itself |
 | `manifest.webmanifest` | App name, colors and icons for installing |
 | `icons/` | Home-screen and browser icons |

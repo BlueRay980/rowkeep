@@ -37,6 +37,11 @@
   </button>
 </header>
 
+<div class="banner hidden" id="banner" role="note">
+  <span id="bannerText"></span>
+  <button type="button" class="banner-btn hidden" id="bannerBtn">Back up now</button>
+</div>
+
 <main id="main">
   <div class="summary" id="summary"></div>
   <div class="grid-wrap" id="gridWrap">
@@ -148,7 +153,9 @@
       <div class="stack">
         <button type="button" class="btn soft" id="exportBtn">Export backup</button>
         <button type="button" class="btn soft" id="importBtn">Restore from backup</button>
+        <button type="button" class="btn soft hidden" id="undoRestore">Undo last restore</button>
       </div>
+      <p class="note" id="lastBackup"></p>
       <p class="note">Your tables live only on this device and nothing is uploaded. Receipt photos aren't kept after scanning. Export a backup now and then, since clearing browser data or deleting the app erases your tables.</p>
     </div>
   </div>
@@ -156,6 +163,7 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="pins.js"></script>
 <script src="parse.js"></script>
 <script src="app.js"></script>
 </body>
