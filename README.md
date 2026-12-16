@@ -5,7 +5,7 @@ Scan receipts into tables you can paste anywhere. It's a web app you install to 
 ## Put it online (GitHub Pages, free)
 
 1. Create a new public repo on GitHub, for example `rowkeep`.
-2. Upload everything in this folder (`index.html`, `parse.js`, `sw.js`, `manifest.webmanifest`, `icons/`, this README) to the repo root.
+2. Upload everything in this folder (`index.html`, `app.js`, `app.css`, `theme.js`, `parse.js`, `sw.js`, `manifest.webmanifest`, `icons/`, `vendor/`, `tools/`, this README) to the repo root.
 3. In the repo, open **Settings → Pages**. Under **Build and deployment**, set Source to **Deploy from a branch**, pick `main` and `/ (root)`, then click Save.
 4. After a minute the app is live at `https://<your-username>.github.io/rowkeep/`.
 
@@ -31,16 +31,27 @@ Install it before you add any receipts. On iPhone, the home-screen app keeps its
 ## Privacy
 
 - Tables are saved in the browser's local storage on that device only. There's no account and no server.
-- Receipt photos are read on the phone and thrown away. They're never uploaded or saved.
-- The text reader (Tesseract.js) and its English language data download once from the jsDelivr CDN, then are cached on the phone. The first scan needs internet; later scans work offline.
-- Clearing Safari or Chrome data, or deleting the app, erases the tables. Use **⋯ → Export backup** now and then.
+- Receipt photos are read on the phone and thrown away when you close the row. They're never uploaded or saved.
+- The app loads nothing from any other site. The text reader (Tesseract.js 5.1.1), its English language data and the font are served from this site, pinned and checked (see `vendor/README.md`). They download once, about 7 MB, on the first scan; later scans work offline.
+- A Content-Security-Policy in `index.html` enforces this: the browser refuses any connection to another site, so even a bug or a bad library can't upload your tables.
+- Copy and CSV put a `'` in front of any cell that starts with `=`, `+`, `-` or `@`, so a spreadsheet can't run it as a formula.
+- Restoring a backup rebuilds it into the app's own format and drops anything else in the file.
+- Clearing Safari or Chrome data, or deleting the app, erases the tables. Use **⋯ → Export backup** now and then. Backups and CSV files are plain text: keep them somewhere private.
+- **Host it on its own domain.** Every Pages site under `<your-username>.github.io` shares one browser origin, so any other page you publish there can read Rowkeep's storage. Give Rowkeep a custom domain or a GitHub account with no other Pages sites.
+
+Before pushing, run `node tools/check-local.mjs`. It fails if a file points at another site, the security policy is loosened, or a pinned file has changed.
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `index.html` | The whole app: layout, tables, scanning, copy, settings |
+| `index.html` | Page layout and the security policy |
+| `app.js` | The app: tables, scanning, copy, settings, backup |
+| `app.css` | Styles |
+| `theme.js` | Picks light or dark before the page draws |
 | `parse.js` | Pulls merchant, date, subtotal, tax, tip, total and payment method out of the scanned text |
 | `sw.js` | Service worker that lets the app open offline and caches the text reader |
+| `vendor/` | Pinned copies of the text reader, its language data and the font |
+| `tools/check-local.mjs` | Checks that nothing in the app reaches another site |
 | `manifest.webmanifest` | App name, colors and icons for installing |
 | `icons/` | Home-screen and browser icons |

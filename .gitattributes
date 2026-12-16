@@ -1,0 +1,3 @@
+# Pinned third-party files are checked by SHA-256 (tools/check-local.mjs), so Git must
+# never rewrite their line endings.
+vendor/** binary
