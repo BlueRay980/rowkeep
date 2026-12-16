@@ -25,6 +25,8 @@ Install it before you add any receipts. On iPhone, the home-screen app keeps its
 - **Copy:** copies the whole table, or only the rows you've ticked, as tab-separated text. It pastes straight into Excel, Google Sheets, Numbers or a notes app. Totals are copied as plain numbers so spreadsheets can add them up.
 - **Tap a row** to edit or delete it.
 - **⋯ menu:** rename the table; add, reorder or delete columns; choose what each column fills from a scan (merchant, date, total, subtotal, tax, tip, payment method); make more tables; back up and restore.
+- **Export CSV** (⋯ → Export): saves the table, or only ticked rows, as a .csv file for Excel, Sheets or Numbers. On a phone it opens the share sheet so you can save to Files or send it on.
+- **Light / dark mode** (⋯ → Appearance): Auto follows the phone, or force Light or Dark.
 
 ## Privacy
 

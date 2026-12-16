@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Rowkeep</title>
 <meta name="theme-color" content="#1E5B4A">
+<script>
+(function () {
+  var pref = 'auto';
+  try { pref = (JSON.parse(localStorage.getItem('rowkeep:v1')).settings || {}).theme || 'auto'; } catch (e) {}
+  var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+})();
+</script>
 <meta name="description" content="Scan receipts into tables you can paste anywhere. Everything stays on your phone.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
@@ -21,6 +29,20 @@
     --brand: #1E5B4A; --accent: #3DDC97; --ink: #10231C; --muted: #3E5149;
     --line: #C9DDD5; --bg: #F4F8F6; --card: #FFFFFF; --danger: #B3261E;
     --sat: env(safe-area-inset-top); --sab: env(safe-area-inset-bottom);
+    --line2: #E4EEEA; --head-bg: #F9FCFB; --press: #EEF6F2; --picked: #E6F8EF;
+    --soft-bg: #E2EFEA; --link: #1E5B4A; --danger-bg: #FBE9E7; --input-bg: #FFFFFF;
+    --filled-bg: #EFFBF5; --bar-bg: rgba(244,248,246,0.94); --faint: #9DB2A9;
+    --toast-bg: #10231C; --toast-ink: #FFFFFF; --backdrop: rgba(16,35,28,0.45);
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --brand: #1E5B4A; --accent: #3DDC97; --ink: #E6F0EB; --muted: #9DB2A9;
+    --line: #2B3B34; --bg: #0E1613; --card: #16211C; --danger: #FF8A80;
+    --line2: #22302A; --head-bg: #1B2823; --press: #1D2B25; --picked: #17382B;
+    --soft-bg: #22332C; --link: #5FE0AB; --danger-bg: #3A1F1D; --input-bg: #101A16;
+    --filled-bg: #12301F; --bar-bg: rgba(14,22,19,0.94); --faint: #5E756B;
+    --toast-bg: #E6F0EB; --toast-ink: #10231C; --backdrop: rgba(0,0,0,0.6);
+    color-scheme: dark;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
@@ -46,7 +68,10 @@
     background-position: right 15px center, right 10px center; background-size: 5px 5px; background-repeat: no-repeat;
     text-overflow: ellipsis;
   }
-  .table-pick select option { color: var(--ink); }
+  .table-pick select option { color: var(--ink); background: var(--card); }
+  .seg { display: flex; gap: 6px; }
+  .seg button { flex: 1; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 11px 6px; font-weight: 600; min-height: 46px; }
+  .seg button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
   .icon-btn {
     width: 40px; height: 40px; border-radius: 10px; border: 0; background: rgba(255,255,255,0.14);
     color: #fff; display: grid; place-items: center; flex-shrink: 0;
@@ -58,15 +83,15 @@
   .summary b { color: var(--ink); }
   .grid-wrap { overflow-x: auto; margin: 0 12px; background: var(--card); border-radius: 14px; box-shadow: 0 1px 0 var(--line), 0 0 0 1px var(--line); }
   table { border-collapse: collapse; width: 100%; font-size: 15px; }
-  th, td { padding: 11px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid #E4EEEA; }
-  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; background: #F9FCFB; position: sticky; top: 0; }
+  th, td { padding: 11px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line2); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; background: var(--head-bg); position: sticky; top: 0; }
   td.money, th.money { text-align: right; font-variant-numeric: tabular-nums; }
   td.sel, th.sel { width: 44px; padding-right: 0; }
   tbody tr { cursor: pointer; }
-  tbody tr:active { background: #EEF6F2; }
-  tbody tr.picked { background: #E6F8EF; }
-  tfoot td { font-weight: 700; border-bottom: 0; background: #F9FCFB; }
-  td.empty-cell { color: #9DB2A9; }
+  tbody tr:active { background: var(--press); }
+  tbody tr.picked { background: var(--picked); }
+  tfoot td { font-weight: 700; border-bottom: 0; background: var(--head-bg); }
+  td.empty-cell { color: var(--faint); }
   input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--brand); vertical-align: middle; }
 
   .empty { text-align: center; padding: 48px 28px; color: var(--muted); }
@@ -75,7 +100,7 @@
 
   .bar {
     position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(var(--sab) + 10px);
-    background: rgba(244,248,246,0.94); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    background: var(--bar-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
     border-top: 1px solid var(--line); display: flex; gap: 8px;
   }
   .btn {
@@ -84,9 +109,9 @@
   }
   .btn svg { width: 20px; height: 20px; flex-shrink: 0; }
   .btn.primary { background: var(--brand); color: #fff; flex: 1.4; }
-  .btn.soft { background: #E2EFEA; color: var(--brand); flex: 1; }
-  .btn.ghost { background: transparent; color: var(--brand); }
-  .btn.danger { background: #FBE9E7; color: var(--danger); }
+  .btn.soft { background: var(--soft-bg); color: var(--link); flex: 1; }
+  .btn.ghost { background: transparent; color: var(--link); }
+  .btn.danger { background: var(--danger-bg); color: var(--danger); }
   .btn:disabled { opacity: 0.5; }
   .btn:active { transform: scale(0.98); }
 
@@ -95,43 +120,43 @@
     margin: auto auto 0; border-radius: 20px 20px 0 0; background: var(--bg); color: var(--ink);
   }
   @media (min-width: 600px) { dialog { margin: auto; border-radius: 20px; } }
-  dialog::backdrop { background: rgba(16,35,28,0.45); }
+  dialog::backdrop { background: var(--backdrop); }
   .sheet { display: flex; flex-direction: column; max-height: inherit; }
   .sheet-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
   .sheet-head h3 { flex: 1; margin: 0; font-family: "Space Grotesk", sans-serif; font-size: 19px; }
   .sheet-body { overflow: auto; padding: 14px 16px; flex: 1; }
   .sheet-foot { display: flex; gap: 8px; padding: 10px 16px calc(var(--sab) + 12px); border-top: 1px solid var(--line); }
   .sheet-foot .btn { flex: 1; }
-  .close-x { border: 0; background: #E2EFEA; color: var(--brand); width: 34px; height: 34px; border-radius: 50%; font-size: 20px; line-height: 1; }
+  .close-x { border: 0; background: var(--soft-bg); color: var(--link); width: 34px; height: 34px; border-radius: 50%; font-size: 20px; line-height: 1; }
 
   label.field { display: block; margin-bottom: 12px; }
   label.field span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
   .input, label.field input, label.field select {
-    width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: #fff;
+    width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--input-bg);
     font-size: 16px; min-height: 46px;
   }
   .input:focus, label.field input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--brand); }
-  label.field.filled input { background: #EFFBF5; border-color: var(--accent); }
+  label.field.filled input { background: var(--filled-bg); border-color: var(--accent); }
 
-  .scan-preview { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; background: #fff; border-radius: 12px; padding: 10px; border: 1px solid var(--line); }
-  .scan-preview img { width: 64px; height: 84px; object-fit: cover; border-radius: 8px; background: #E4EEEA; }
+  .scan-preview { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; background: var(--card); border-radius: 12px; padding: 10px; border: 1px solid var(--line); }
+  .scan-preview img { width: 64px; height: 84px; object-fit: cover; border-radius: 8px; background: var(--line2); }
   .scan-status { flex: 1; font-size: 14px; color: var(--muted); }
   .scan-status b { color: var(--ink); display: block; font-size: 15px; }
-  .progress { height: 6px; background: #E4EEEA; border-radius: 3px; margin-top: 8px; overflow: hidden; }
+  .progress { height: 6px; background: var(--line2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
   .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.25s; }
   details.raw { margin-top: 6px; font-size: 14px; }
-  details.raw summary { color: var(--brand); font-weight: 600; cursor: pointer; padding: 6px 0; }
-  details.raw pre { white-space: pre-wrap; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 13px; max-height: 220px; overflow: auto; user-select: text; -webkit-user-select: text; }
+  details.raw summary { color: var(--link); font-weight: 600; cursor: pointer; padding: 6px 0; }
+  details.raw pre { white-space: pre-wrap; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 13px; max-height: 220px; overflow: auto; user-select: text; -webkit-user-select: text; }
 
   .section-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 700; margin: 18px 0 8px; }
-  .col-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 8px; }
+  .col-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 8px; }
   .col-row { display: flex; gap: 6px; }
   .col-row + .col-row { margin-top: 6px; }
   .col-row .input { min-height: 42px; padding: 9px 10px; }
   .col-row select.input { flex: 1; min-width: 0; }
-  .mini { border: 1px solid var(--line); background: #fff; border-radius: 10px; width: 42px; min-width: 42px; height: 42px; display: grid; place-items: center; color: var(--muted); }
+  .mini { border: 1px solid var(--line); background: var(--card); border-radius: 10px; width: 42px; min-width: 42px; height: 42px; display: grid; place-items: center; color: var(--muted); }
   .mini.del { color: var(--danger); }
-  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
   .switch-row small { display: block; color: var(--muted); }
   .stack { display: flex; flex-direction: column; gap: 8px; }
   .stack .btn { width: 100%; }
@@ -139,7 +164,7 @@
 
   #toast {
     position: fixed; left: 50%; bottom: calc(var(--sab) + 86px); transform: translate(-50%, 20px);
-    background: var(--ink); color: #fff; padding: 11px 16px; border-radius: 12px; font-size: 15px;
+    background: var(--toast-bg); color: var(--toast-ink); padding: 11px 16px; border-radius: 12px; font-size: 15px;
     opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; max-width: 90vw; text-align: center; z-index: 50;
   }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -238,6 +263,14 @@
       <button type="button" class="btn ghost" id="addCol">+ Add column</button>
       <p class="note">The second menu picks which value a scan puts in that column.</p>
 
+      <div class="section-title">Appearance</div>
+      <div class="seg" id="themeSeg" role="group" aria-label="Theme">
+        <button type="button" data-theme="auto">Auto</button>
+        <button type="button" data-theme="light">Light</button>
+        <button type="button" data-theme="dark">Dark</button>
+      </div>
+      <p class="note">Auto follows your phone's setting.</p>
+
       <div class="section-title">Copying</div>
       <label class="switch-row">
         <div>Include column names<small>Adds a header row when you copy</small></div>
@@ -255,6 +288,12 @@
         <button type="button" class="btn soft" id="clearRows">Delete all rows in this table</button>
         <button type="button" class="btn danger" id="delTable">Delete this table</button>
       </div>
+
+      <div class="section-title">Export</div>
+      <div class="stack">
+        <button type="button" class="btn soft" id="csvBtn">Export CSV</button>
+      </div>
+      <p class="note" id="csvNote">Saves a .csv file that opens in Excel, Google Sheets and Numbers. Includes ticked rows only, if any are ticked.</p>
 
       <div class="section-title">Backup</div>
       <div class="stack">
@@ -675,7 +714,8 @@
     $('#setName').value = t.name;
     $('#setHeader').checked = !!state.settings.includeHeader;
     $('#setClearSel').checked = !!state.settings.clearAfterCopy;
-    renderCols();
+    renderCols(); applyTheme();
+    $('#csvBtn').textContent = selected.size ? 'Export CSV (' + selected.size + ' ticked)' : 'Export CSV';
     setDlg.showModal();
   }
   $('#settingsBtn').addEventListener('click', openSettings);
@@ -706,6 +746,64 @@
     save(); setDlg.close(); toast('Table deleted');
   });
 
+  // ---------- CSV export ----------
+  function csvCell(v, c) {
+    var s = String(v == null ? '' : v).replace(/\r\n|\r|\n/g, ' ');
+    // Stop spreadsheets treating text as a formula (numbers in money columns stay as they are).
+    if (c.type !== 'money' && /^[=+\-@\t]/.test(s)) s = "'" + s;
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function buildCsv(t, rows) {
+    var lines = [t.columns.map(function (c) { return csvCell(c.name, { type: 'text' }); }).join(',')];
+    rows.forEach(function (r) { lines.push(t.columns.map(function (c) { return csvCell(r.values[c.id], c); }).join(',')); });
+    return '\ufeff' + lines.join('\r\n') + '\r\n';
+  }
+  function saveFile(blob, name, title) {
+    var file;
+    try { file = new File([blob], name, { type: blob.type }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      return navigator.share({ files: [file], title: title }).then(function () { return 'shared'; }, function (e) {
+        if (e && e.name === 'AbortError') return 'cancelled';
+        return download();
+      });
+    }
+    return Promise.resolve(download());
+    function download() {
+      var url = URL.createObjectURL(blob);
+      var a = el('a', { href: url, download: name });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+      return 'downloaded';
+    }
+  }
+  $('#csvBtn').addEventListener('click', function () {
+    var t = table();
+    var rows = selected.size ? t.rows.filter(function (r) { return selected.has(r.id); }) : t.rows;
+    if (!rows.length) { toast('Nothing to export yet'); return; }
+    var safe = (t.name || 'rowkeep').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'rowkeep';
+    var name = safe + '-' + new Date().toLocaleDateString('en-CA') + '.csv';
+    saveFile(new Blob([buildCsv(t, rows)], { type: 'text/csv;charset=utf-8' }), name, t.name).then(function (r) {
+      if (r !== 'cancelled') toast('Exported ' + rows.length + (rows.length === 1 ? ' row' : ' rows') + ' as CSV');
+    });
+  });
+
+  // ---------- theme ----------
+  var darkQuery = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+  function applyTheme() {
+    var pref = state.settings.theme || 'auto';
+    var dark = pref === 'dark' || (pref === 'auto' && darkQuery && darkQuery.matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', dark ? '#0E1613' : '#1E5B4A');
+    document.querySelectorAll('#themeSeg button').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-theme') === pref));
+    });
+  }
+  document.querySelectorAll('#themeSeg button').forEach(function (b) {
+    b.addEventListener('click', function () { state.settings.theme = b.getAttribute('data-theme'); save(); applyTheme(); });
+  });
+  if (darkQuery) (darkQuery.addEventListener ? darkQuery.addEventListener('change', applyTheme) : darkQuery.addListener(applyTheme));
+
   // ---------- backup ----------
   $('#exportBtn').addEventListener('click', function () {
     var name = 'rowkeep-backup-' + new Date().toLocaleDateString('en-CA') + '.json';
@@ -729,7 +827,8 @@
       if (!s || !Array.isArray(s.tables) || !s.tables.length) throw new Error('bad');
       if (!confirm('Replace everything on this device with this backup (' + s.tables.length + ' tables)?')) return;
       s.settings = s.settings || { includeHeader: true };
-      state = s; selected.clear(); save(); setDlg.close(); toast('Backup restored');
+      if (!s.settings.theme) s.settings.theme = state.settings.theme;
+      state = s; selected.clear(); save(); applyTheme(); setDlg.close(); toast('Backup restored');
     }).catch(function () { toast("That file isn't a Rowkeep backup"); });
   });
 
@@ -752,8 +851,9 @@
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(function () {});
   }
-  window.addEventListener('storage', function (e) { if (e.key === KEY) { state = load(); render(); } });
+  window.addEventListener('storage', function (e) { if (e.key === KEY) { state = load(); applyTheme(); render(); } });
 
+  applyTheme();
   render();
 })();
 </script>
