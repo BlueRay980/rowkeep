@@ -1,0 +1,33 @@
+name: check
+
+# Runs the locality check and the guard tests on every push and pull request.
+# With main protected to require this check (security audit W11), nothing that
+# loosens the security policy, unhooks a guard or changes a pinned file can
+# reach the live site.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions pinned to commit SHAs, not movable tags (audit N4).
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Locality check
+        run: node tools/check-local.mjs
+
+      - name: Guard tests
+        run: node --test tools/test.mjs
