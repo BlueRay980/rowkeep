@@ -88,6 +88,56 @@ test('app.js loads the text reader with the integrity hash pins.js gives it', ()
   assert.match(read('app.js'), /el\('script', \{ src: src, integrity: integrity \}\)/);
 });
 
+// ---------- protected backups (W7) ----------
+function loadBackupCrypto() {
+  const sandbox = { self: { crypto: globalThis.crypto }, TextEncoder, TextDecoder, btoa, atob };
+  vm.createContext(sandbox);
+  vm.runInContext(read('backup-crypto.js'), sandbox);
+  return sandbox.self.RowkeepBackup;
+}
+const RB = loadBackupCrypto();
+const PLAIN = JSON.stringify({ version: 1, tables: [{ name: 'Expenses', rows: [{ values: { a: 'Maple Grocery 41.07' } }] }] });
+
+test('a protected backup opens with its passphrase and reveals nothing without it', async () => {
+  const text = await RB.encrypt(PLAIN, 'correct horse battery');
+  assert.doesNotMatch(text, /Maple|Expenses|41\.07/);
+  const env = JSON.parse(text);
+  assert.equal(env.format, 'rowkeep-backup-encrypted');
+  assert.equal(env.iterations, 600000);
+  assert.equal(Buffer.from(env.salt, 'base64').length, 16);
+  assert.equal(Buffer.from(env.iv, 'base64').length, 12);
+  assert.ok(RB.isEnvelope(env));
+  assert.equal(await RB.decrypt(env, 'correct horse battery'), PLAIN);
+});
+
+test('two backups of the same data never share a salt, IV or ciphertext', async () => {
+  const [a, b] = (await Promise.all([RB.encrypt(PLAIN, 'pass phrase'), RB.encrypt(PLAIN, 'pass phrase')])).map((t) => JSON.parse(t));
+  assert.notEqual(a.salt, b.salt);
+  assert.notEqual(a.iv, b.iv);
+  assert.notEqual(a.data, b.data);
+});
+
+test('a wrong passphrase, a changed byte or an edited header all fail to open', async () => {
+  const env = JSON.parse(await RB.encrypt(PLAIN, 'correct horse battery'));
+  await assert.rejects(RB.decrypt(env, 'wrong horse battery'), /passphrase/);
+  const bytes = Buffer.from(env.data, 'base64');
+  bytes[0] ^= 1;
+  await assert.rejects(RB.decrypt({ ...env, data: bytes.toString('base64') }, 'correct horse battery'), /passphrase/);
+  // A different salt of the right length still derives a different key, so the header is bound too.
+  const salt = Buffer.from(env.salt, 'base64');
+  salt[0] ^= 1;
+  await assert.rejects(RB.decrypt({ ...env, salt: salt.toString('base64') }, 'correct horse battery'), /passphrase/);
+});
+
+test('a file asking for a weak or huge iteration count is refused before any work', async () => {
+  const env = JSON.parse(await RB.encrypt(PLAIN, 'correct horse battery'));
+  for (const iterations of [1000, 599999, 1e9, 600000.5, '600000']) {
+    await assert.rejects(RB.decrypt({ ...env, iterations }, 'correct horse battery'), /format/);
+  }
+  await assert.rejects(RB.decrypt({ ...env, iv: 'AAAA' }, 'correct horse battery'), /format/);
+  await assert.rejects(RB.decrypt({ ...env, v: 2 }, 'correct horse battery'), /format/);
+});
+
 // ---------- check-local fails when a guard is removed ----------
 function checkWith(file, change) {
   const dir = mkdtempSync(join(tmpdir(), 'rowkeep-check-'));
@@ -110,6 +160,8 @@ const breaks = [
   ['the frame guard removed', 'theme.js', (s) => s.replace('window.top !== window.self', 'false'), 'inside a frame'],
   ['the restore size limit removed', 'app.js', (s) => s.replaceAll('MAX_BACKUP_BYTES', 'LIMIT'), 'size limit'],
   ['the background blur removed', 'app.css', (s) => s.replace('body.veiled main', 'body.veiled nav'), 'blur in the background'],
+  ['fewer PBKDF2 iterations', 'backup-crypto.js', (s) => s.replace('var ITERATIONS = 600000;', 'var ITERATIONS = 1000;'), '600,000 PBKDF2'],
+  ['the clipboard notice removed', 'app.js', (s) => s.replaceAll('copyNoticeSeen', 'seen'), 'other Apple devices'],
 ];
 for (const [label, file, change, mention] of breaks) {
   test(`check-local fails on ${label}`, () => {

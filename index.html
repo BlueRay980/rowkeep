@@ -134,6 +134,7 @@
         <div>Clear selection after copy<small>Unticks rows once they're copied</small></div>
         <input type="checkbox" id="setClearSel">
       </label>
+      <p class="note">On Apple devices, copied rows can be pasted on your other devices signed in to the same Apple Account. Export CSV goes only where you send it.</p>
 
       <div class="section-title">Tables</div>
       <div class="stack">
@@ -152,18 +153,41 @@
       <div class="section-title">Backup</div>
       <div class="stack">
         <button type="button" class="btn soft" id="exportBtn">Export backup</button>
+        <button type="button" class="btn soft" id="exportSafeBtn">Export protected backup</button>
         <button type="button" class="btn soft" id="importBtn">Restore from backup</button>
         <button type="button" class="btn soft hidden" id="undoRestore">Undo last restore</button>
       </div>
       <p class="note" id="lastBackup"></p>
-      <p class="note">Your tables live only on this device and nothing is uploaded. Receipt photos aren't kept after scanning. Export a backup now and then, since clearing browser data or deleting the app erases your tables.</p>
+      <p class="note">Your tables live only on this device and nothing is uploaded. Receipt photos aren't kept after scanning. Export a backup now and then, since clearing browser data or deleting the app erases your tables. A plain backup can be read by anyone who gets the file; a protected one needs your passphrase.</p>
     </div>
   </div>
+</dialog>
+
+<!-- Passphrase for protected backups -->
+<dialog id="passDlg">
+  <form class="sheet" method="dialog" id="passForm" autocomplete="off">
+    <div class="sheet-head">
+      <h3 id="passTitle">Protected backup</h3>
+      <button type="button" class="close-x" data-close aria-label="Close">×</button>
+    </div>
+    <div class="sheet-body">
+      <p class="note" id="passNote"></p>
+      <div id="passFields">
+        <label class="field"><span>Passphrase</span><input type="password" id="pass1" autocomplete="new-password"></label>
+        <label class="field" id="pass2Row"><span>Repeat passphrase</span><input type="password" id="pass2" autocomplete="new-password"></label>
+      </div>
+      <p class="note warn" id="passErr" role="alert"></p>
+    </div>
+    <div class="sheet-foot">
+      <button type="submit" class="btn primary" id="passOk">Encrypt</button>
+    </div>
+  </form>
 </dialog>
 
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="pins.js"></script>
+<script src="backup-crypto.js"></script>
 <script src="parse.js"></script>
 <script src="app.js"></script>
 </body>

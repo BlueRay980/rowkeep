@@ -4,11 +4,11 @@
    to GitHub reaches phones on the next online open. VERSION only names the cache. */
 importScripts('pins.js'); // self.ROWKEEP_PINS: SHA-256 of each pinned third-party file
 
-const VERSION = 'rowkeep-v3';
+const VERSION = 'rowkeep-v4';
 // v2: older workers cached vendor files without checking them, so that cache is dropped.
 const VENDOR = 'rowkeep-vendor-v2';
 const SHELL = [
-  './', 'index.html', 'app.js', 'app.css', 'theme.js', 'parse.js', 'pins.js', 'manifest.webmanifest',
+  './', 'index.html', 'app.js', 'app.css', 'theme.js', 'parse.js', 'pins.js', 'backup-crypto.js', 'manifest.webmanifest',
   'icons/favicon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 // Fonts are small, so they are fetched (and checked) at install for a fully offline first launch.

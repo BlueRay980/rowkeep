@@ -96,6 +96,7 @@
     };
     if (['auto', 'light', 'dark'].indexOf(set.theme) >= 0) settings.theme = set.theme;
     if (typeof set.lastBackup === 'number' && isFinite(set.lastBackup)) settings.lastBackup = set.lastBackup;
+    if (set.copyNoticeSeen === true) settings.copyNoticeSeen = true;
     var active = tables.some(function (t) { return t.id === s.activeId; }) ? s.activeId : tables[0].id;
     return { version: 1, activeId: active, tables: tables, settings: settings };
   }
@@ -231,7 +232,15 @@
     if (state.settings.includeHeader) lines.push(t.columns.map(function (c) { return cell(c.name); }).join('\t'));
     rows.forEach(function (r) { lines.push(t.columns.map(function (c) { return cell(r.values[c.id]); }).join('\t')); });
     copyText(lines.join('\n')).then(function () {
-      toast('Copied ' + rows.length + (rows.length === 1 ? ' row' : ' rows') + '. Paste into Excel, Sheets or Notes.');
+      var copied = 'Copied ' + rows.length + (rows.length === 1 ? ' row' : ' rows') + '.';
+      // Universal Clipboard: on Apple devices the copy also reaches every device signed in to the same
+      // Apple Account, and a web page can't keep it local. Say so the first time.
+      if (apple && !state.settings.copyNoticeSeen) {
+        state.settings.copyNoticeSeen = true; save();
+        toast(copied + ' Your other Apple devices can paste it too. For a copy that stays here, use Export CSV.', { ms: 8000 });
+      } else {
+        toast(copied + ' Paste into Excel, Sheets or Notes.');
+      }
       if (state.settings.clearAfterCopy) { selected.clear(); render(); }
     }, function () { toast("Couldn't copy. Try again."); });
   });
@@ -593,6 +602,72 @@
     });
   });
 
+  // ---------- passphrase dialog (protected backups) ----------
+  // opts: title, note, confirm (ask twice), button, busy, submit(passphrase) -> Promise.
+  // A rejected submit shows its message and lets the user try again.
+  var passDlg = $('#passDlg'), passMode = null;
+  function passDialog(opts) {
+    passMode = { kind: 'ask', opts: opts };
+    $('#passTitle').textContent = opts.title;
+    $('#passNote').textContent = opts.note;
+    $('#passErr').textContent = '';
+    $('#pass1').value = ''; $('#pass2').value = '';
+    $('#pass1').setAttribute('autocomplete', opts.confirm ? 'new-password' : 'current-password');
+    $('#passFields').classList.remove('hidden');
+    $('#pass2Row').classList.toggle('hidden', !opts.confirm);
+    $('#passOk').textContent = opts.button; $('#passOk').disabled = false;
+    passDlg.showModal();
+    $('#pass1').focus();
+  }
+  // The second step gets its own tap, because the share sheet only opens straight from one.
+  function passReady(note, button, run) {
+    passMode = { kind: 'ready', run: run };
+    $('#passFields').classList.add('hidden');
+    $('#pass1').value = ''; $('#pass2').value = '';
+    $('#passNote').textContent = note; $('#passErr').textContent = '';
+    $('#passOk').textContent = button; $('#passOk').disabled = false;
+  }
+  $('#passForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var m = passMode;
+    if (!m) return;
+    if (m.kind === 'ready') { passDlg.close(); m.run(); return; }
+    var p = $('#pass1').value, o = m.opts;
+    if (!p) { $('#passErr').textContent = 'Enter the passphrase.'; return; }
+    if (o.confirm && p.length < 8) { $('#passErr').textContent = 'Use at least 8 characters.'; return; }
+    if (o.confirm && p !== $('#pass2').value) { $('#passErr').textContent = "The two passphrases don't match."; return; }
+    $('#passErr').textContent = '';
+    $('#passOk').disabled = true; $('#passOk').textContent = o.busy;
+    o.submit(p).catch(function (err) {
+      if (passMode !== m) return;
+      $('#passOk').disabled = false; $('#passOk').textContent = o.button;
+      $('#passErr').textContent = err.message;
+    });
+  });
+  passDlg.addEventListener('close', function () { passMode = null; $('#pass1').value = ''; $('#pass2').value = ''; });
+
+  $('#exportSafeBtn').addEventListener('click', function () {
+    var json = JSON.stringify(state);
+    passDialog({
+      title: 'Protected backup', confirm: true, button: 'Encrypt', busy: 'Encrypting…',
+      note: "The backup is encrypted on this device with your passphrase. Without it the file can't be opened, by anyone, including Rowkeep.",
+      submit: function (pass) {
+        return RowkeepBackup.encrypt(json, pass).then(function (envelope) {
+          if (!passMode) return;
+          json = null;
+          passReady('Encrypted. Save it somewhere safe, and keep the passphrase too: it can’t be recovered.', 'Save backup', function () {
+            var name = 'rowkeep-backup-' + new Date().toLocaleDateString('en-CA') + '-protected.json';
+            saveFile(new Blob([envelope], { type: 'application/json' }), name, 'Rowkeep backup (protected)').then(function (r) {
+              if (r === 'cancelled') return;
+              backedUp();
+              if (r === 'downloaded') toast('Protected backup downloaded');
+            });
+          });
+        }, function () { throw new Error("Couldn't encrypt the backup in this browser."); });
+      }
+    });
+  });
+
   // Restore keeps the tables it replaces for an hour, so a wrong file can be undone.
   function dropUndo() { try { localStorage.removeItem(UNDO_KEY); } catch (e) {} }
   function readUndo() {
@@ -635,7 +710,27 @@
     // Checked before reading, so a huge file can't stall the app or fill memory.
     if (f.size > MAX_BACKUP_BYTES) { toast('That file is over 10 MB, too big to be a Rowkeep backup'); return; }
     f.text().then(function (txt) {
-      var s = clean(JSON.parse(txt));
+      var data = JSON.parse(txt);
+      if (RowkeepBackup.isEnvelope(data)) {
+        passDialog({
+          title: 'Open protected backup', confirm: false, button: 'Open', busy: 'Opening…',
+          note: 'Enter the passphrase this backup was saved with.',
+          submit: function (pass) {
+            return RowkeepBackup.decrypt(data, pass).then(function (plain) {
+              var s = clean(JSON.parse(plain));
+              if (!s) throw new Error('format');
+              passDlg.close();
+              restore(s);
+            }).catch(function (err) {
+              throw new Error(err && err.message === 'passphrase'
+                ? "Wrong passphrase, or the file was changed."
+                : "That file isn't a Rowkeep backup.");
+            });
+          }
+        });
+        return;
+      }
+      var s = clean(data);
       if (!s) throw new Error('bad');
       restore(s);
     }).catch(function () { toast("That file isn't a Rowkeep backup"); });
@@ -645,7 +740,7 @@
   document.querySelectorAll('[data-close]').forEach(function (b) {
     b.addEventListener('click', function () { b.closest('dialog').close(); });
   });
-  [rowDlg, setDlg].forEach(function (d) {
+  [rowDlg, setDlg, passDlg].forEach(function (d) {
     d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
   });
   // Closing the editor drops the receipt photo and the text read from it, so neither lingers.
@@ -676,6 +771,7 @@
   // Safari erases a site's storage after 7 days of Safari use without a visit. A Home Screen app
   // is exempt, so on iPhone and iPad in the browser the banner says so and doesn't go away.
   var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var apple = ios || /Macintosh/.test(navigator.userAgent);
   var installed = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   function updateBanner() {
     var b = $('#banner'), btn = $('#bannerBtn');

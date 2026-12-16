@@ -12,7 +12,7 @@ const read = (f) => readFileSync(join(root, f), 'utf8');
 const problems = [];
 
 // 1. No app file may load or reach anything on another site.
-const APP_FILES = ['index.html', 'app.js', 'app.css', 'theme.js', 'parse.js', 'pins.js', 'sw.js', 'manifest.webmanifest'];
+const APP_FILES = ['index.html', 'app.js', 'app.css', 'theme.js', 'parse.js', 'pins.js', 'backup-crypto.js', 'sw.js', 'manifest.webmanifest'];
 for (const f of APP_FILES) {
   read(f).split('\n').forEach((line, i) => {
     const urls = line.match(/\b(?:https?:|wss?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s'"`)]*/gi) || [];
@@ -62,7 +62,9 @@ const need = [
   [/importScripts\('pins\.js'\)/.test(sw), 'sw.js must load pins.js (W9)'],
   [/crypto\.subtle\.digest\('SHA-256'/.test(sw) && /function checked\(/.test(sw), 'sw.js must hash vendor files before caching them (W9)'],
   [/integrity: integrity/.test(app) && /'vendor\/tesseract-5\.1\.1\/tesseract\.min\.js'\)/.test(app), 'app.js must load the text reader with an integrity hash (W9)'],
-  [/<script src="pins\.js"><\/script>\s*<script src="parse\.js"><\/script>\s*<script src="app\.js">/.test(html), 'index.html must load pins.js before app.js'],
+  [/<script src="pins\.js"><\/script>\s*<script src="backup-crypto\.js"><\/script>\s*<script src="parse\.js"><\/script>\s*<script src="app\.js">/.test(html), 'index.html must load pins.js and backup-crypto.js before app.js'],
+  [/var ITERATIONS = (\d+);/.test(read('backup-crypto.js')) && +read('backup-crypto.js').match(/var ITERATIONS = (\d+);/)[1] >= 600000, 'protected backups need at least 600,000 PBKDF2 iterations (W7)'],
+  [/copyNoticeSeen/.test(app) && /Universal|other Apple devices/.test(app), 'the first copy must say the clipboard reaches other Apple devices (W6)'],
   [/window\.top !== window\.self/.test(theme) && /ROWKEEP_FRAMED/.test(app), 'theme.js must hide the page inside a frame, and app.js must not start (W5)'],
   [/MAX_BACKUP_BYTES/.test(app) && /UNDO_KEY/.test(app), 'restore must have a size limit and an undo copy (W8)'],
   [/visibilitychange/.test(app) && /body\.veiled main\b[^{]*\{[^}]*blur\(/.test(read('app.css')), 'the tables must blur in the background (W10)'],

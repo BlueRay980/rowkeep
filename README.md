@@ -34,9 +34,10 @@ Install it before you add any receipts. On iPhone, the home-screen app keeps its
 - Receipt photos are read on the phone and thrown away when you close the row. They're never uploaded or saved.
 - The app loads nothing from any other site. The text reader (Tesseract.js 5.1.1), its English language data and the font are served from this site, pinned and checked (see `vendor/README.md`). They download once, about 7 MB, on the first scan; later scans work offline.
 - A Content-Security-Policy in `index.html` enforces this: the browser refuses any connection to another site, so even a bug or a bad library can't upload your tables.
+- On Apple devices, Copy also reaches your other devices signed in to the same Apple Account (Universal Clipboard), and a web page can't stop that. The first copy says so; Export CSV goes only where you send it.
 - Copy and CSV put a `'` in front of any cell that starts with `=`, `+`, `-` or `@`, so a spreadsheet can't run it as a formula.
 - Restoring a backup rebuilds it into the app's own format and drops anything else in the file. Files over 10 MB are refused unread, and **Undo** (in the toast, or **⋯ → Undo last restore** for an hour) puts back the tables it replaced.
-- Clearing Safari or Chrome data, or deleting the app, erases the tables. Use **⋯ → Export backup** now and then; the menu shows the date of the last one, and a banner asks for one after 30 days. Backups and CSV files are plain text: keep them somewhere private.
+- Clearing Safari or Chrome data, or deleting the app, erases the tables. Use **⋯ → Export backup** now and then; the menu shows the date of the last one, and a banner asks for one after 30 days. A plain backup or CSV file is readable by anyone who gets it. **Export protected backup** encrypts it on the phone with a passphrase (AES-GCM-256, key from PBKDF2-SHA-256 with 600,000 iterations); restore asks for the passphrase, and without it nobody can open the file.
 - On iPhone and iPad in Safari, a banner asks you to add Rowkeep to the Home Screen: Safari erases a site's storage after 7 days of use without a visit, and Home Screen apps are exempt.
 - The pinned files are checked on the phone too: the service worker hashes each one before caching it and refuses a mismatch, and the text reader's script carries an integrity hash. All three checks read `pins.js`.
 - The page hides itself inside another site's frame, and blurs the tables when the app goes to the background so the app switcher's picture doesn't show them (best effort: the phone may take the picture first).
@@ -55,6 +56,7 @@ Before pushing, run `node tools/check-local.mjs` and `node --test tools/test.mjs
 | `parse.js` | Pulls merchant, date, subtotal, tax, tip, total and payment method out of the scanned text |
 | `sw.js` | Service worker that lets the app open offline and caches the text reader after checking it |
 | `pins.js` | SHA-256 of each pinned file, read by the service worker, the app and the check |
+| `backup-crypto.js` | Encrypts and opens protected backups with Web Crypto |
 | `vendor/` | Pinned copies of the text reader, its language data and the font |
 | `tools/check-local.mjs` | Checks that nothing in the app reaches another site |
 | `tools/test.mjs` | Tests for the integrity check and for check-local itself |

@@ -138,6 +138,9 @@ details.raw pre { white-space: pre-wrap; background: var(--card); border: 1px so
 .stack { display: flex; flex-direction: column; gap: 8px; }
 .stack .btn { width: 100%; }
 .note { font-size: 13px; color: var(--muted); margin: 8px 2px 0; }
+.note.warn { color: var(--danger); font-weight: 600; }
+.note.warn:empty { display: none; }
+#passNote { margin: 0 2px 14px; }
 
 #toast {
   position: fixed; left: 50%; bottom: calc(var(--sab) + 86px); transform: translate(-50%, 20px);
